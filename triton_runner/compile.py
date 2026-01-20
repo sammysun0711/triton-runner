@@ -25,6 +25,7 @@ def native_compile(src, ast_src, metadata_json=dict(), target=None, options=None
     backend = make_backend(target)
     ir_source = not isinstance(src, ASTSource)
     # create backend
+    print("ir_source: ", ir_source)
     if ir_source:
         assert isinstance(src, str), "source must be either AST or a filepath"
         context = ir.context()
@@ -32,6 +33,8 @@ def native_compile(src, ast_src, metadata_json=dict(), target=None, options=None
             module = Path(src).read_text()
             llvm.init_targets()
         elif src.endswith("cubin"):
+            module = Path(src).read_bytes()
+        elif src.endswith("hsaco"):
             module = Path(src).read_bytes()
         else:
             if is_triton_leq_v3_2:
@@ -54,10 +57,17 @@ def native_compile(src, ast_src, metadata_json=dict(), target=None, options=None
         src_hash = src.hash()
     elif src.endswith("cubin"):
         src_hash = hashlib.sha256(module).hexdigest()
+    elif src.endswith("hsaco"):
+        src_hash = hashlib.sha256(module).hexdigest()
     else:
         src_hash = hashlib.sha256(module.encode("utf-8")).hexdigest()
     key = get_cache_key(src_hash, backend, options, env_vars=env_vars)
+    #print("key: ", key)
     hash = hashlib.sha256(key.encode("utf-8")).hexdigest()
+    print("src_hash: ", src_hash)
+    print("hash: ", hash)
+    #src_hash = str("HSBIQ5Y7KLISDLEJTAX7FPY26VQWRPATRWBYE5D4ZOVLMVBOFQOA").lower()
+    #hash = "3c8288771f52d121ac89982ff2bf1af56168bc138d8382747ccbaab6542e2c1c"
     fn_cache_manager = get_cache_manager(hash)
     # For dumping/overriding only hash the source as we want it to be independent of triton
     # core changes to make it easier to track kernels by hash.
@@ -119,6 +129,7 @@ def native_compile(src, ast_src, metadata_json=dict(), target=None, options=None
         src_ext = src.ext
     else:
         src_ext = Path(src).suffix[1:]
+    print("src_ext: ", src_ext)
     first_stage = list(stages.keys()).index(src_ext)
     # when the source is an IR file, don't apply the passes related to this stage. This makes it easier to write IR level tests.
     # TODO: src_ext perhaps don't need in condition, this is source file
@@ -139,9 +150,9 @@ def native_compile(src, ast_src, metadata_json=dict(), target=None, options=None
     else:
         codegen_fns = backend.get_codegen_implementation(options)
     try:
-        if src_ext == "ptx":
+        if src_ext == "ptx" or src_ext == "amdgcn":
             module = src.src
-        elif src_ext not in {"llir", "cubin"}:
+        elif src_ext not in {"llir", "cubin", "hsaco", "amdgcn"}:
             module = get_module_with_src_with_make_ir(src, backend, target, options, codegen_fns, context)
     except Exception as e:
         filter_traceback(e)
